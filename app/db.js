@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { randomBytes, scryptSync } from 'node:crypto';
 import { categories } from './questions';
+import { migrateParticipantGroups } from './group-data';
 
 export function passwordHash(password, salt = randomBytes(16).toString('hex')) {
   return salt + ':' + scryptSync(password, salt, 64).toString('hex');
@@ -12,7 +13,7 @@ export function db() {
   if (connection) return connection;
   mkdirSync('data', { recursive: true });
   const database = new DatabaseSync('data/survey.sqlite');
-  database.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
+  database.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
   try {
     database.exec(`CREATE TABLE IF NOT EXISTS participants (
       token TEXT PRIMARY KEY, first TEXT NOT NULL, last TEXT NOT NULL,
@@ -30,6 +31,7 @@ export function db() {
       database.prepare('INSERT INTO catalogs VALUES(0,?)').run(JSON.stringify([{title:'Frühere Mitarbeiterumfrage',questions}]));
       database.exec("UPDATE participants SET catalog=0 WHERE json_type(answers,'$.tasks') IS NOT NULL");
     }
+    migrateParticipantGroups(database);
     if (!database.prepare('SELECT id FROM administrator').get()) {
       if (!process.env.ADMIN_INITIAL_PASSWORD) throw Error('ADMIN_INITIAL_PASSWORD für die Ersteinrichtung setzen.');
       database.prepare('INSERT INTO administrator VALUES(1,?,?)').run('sascha-max.steinegger@santismail.ch', passwordHash(process.env.ADMIN_INITIAL_PASSWORD));

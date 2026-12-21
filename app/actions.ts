@@ -2,11 +2,13 @@
 
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
 import { connection } from 'next/server';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getCatalog } from './catalog';
 import { db, passwordHash } from './db';
-import { readAnswers } from './questions';
+import { readAnswers, readQuestionDefinition } from './questions';
+import { deleteGroupRecord, readGroupId, saveGroupRecord, saveParticipantRecord } from './group-data';
 
 function digest(value: string) { return createHash('sha256').update(value).digest('hex'); }
 function field(form: FormData, key: string) { return String(form.get(key) ?? '').trim(); }
@@ -59,14 +61,40 @@ export async function saveParticipant(token:string|null, form: FormData) {
   await requireAdmin();
   const [first,last,email] = ['first','last','email'].map(key => field(form,key));
   if (!first || !last || first.length>100 || last.length>100 || email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) redirect('/teilnehmer?fehler=eingabe');
-  if (token) db().prepare('UPDATE participants SET first=?,last=?,email=? WHERE token=?').run(first,last,email,token);
-  else db().prepare('INSERT INTO participants(token,first,last,email,catalog) SELECT ?,?,?,?,max(id) FROM catalogs').run(randomUUID(),first,last,email);
+  const groupId=readGroupId(form.get('group'));
+  if (groupId===undefined || !saveParticipantRecord(db(),token,{first,last,email,groupId},randomUUID())) redirect('/teilnehmer?fehler=gruppe');
+  revalidatePath('/teilnehmer');
+  revalidatePath('/gruppen');
+  revalidatePath('/antworten');
   redirect('/teilnehmer');
+}
+
+export async function saveGroup(id: number | null, form: FormData) {
+  await requireAdmin();
+  const result=saveGroupRecord(db(),id,form.get('name'));
+  if (result!=='ok') redirect('/gruppen?fehler='+result);
+  revalidatePath('/gruppen');
+  revalidatePath('/teilnehmer');
+  revalidatePath('/antworten');
+  redirect('/gruppen');
+}
+
+export async function deleteGroup(id:number, form:FormData) {
+  await requireAdmin();
+  if (form.get('confirm')==='yes') {
+    if (!deleteGroupRecord(db(),id)) redirect('/gruppen?fehler=missing');
+    revalidatePath('/gruppen');
+    revalidatePath('/teilnehmer');
+    revalidatePath('/antworten');
+  }
+  redirect('/gruppen');
 }
 
 export async function deleteParticipant(token:string,form:FormData) {
   await requireAdmin();
   if (form.get('confirm')==='yes') db().prepare('DELETE FROM participants WHERE token=?').run(token);
+  revalidatePath('/gruppen');
+  revalidatePath('/antworten');
   redirect('/teilnehmer');
 }
 
@@ -76,6 +104,8 @@ export async function deleteSelected(form:FormData) {
   if (form.get('confirm')==='yes' && tokens.length) {
     db().prepare('DELETE FROM participants WHERE token IN (SELECT value FROM json_each(?))').run(JSON.stringify(tokens));
   }
+  revalidatePath('/gruppen');
+  revalidatePath('/antworten');
   redirect('/teilnehmer');
 }
 
@@ -99,11 +129,8 @@ export async function editCatalog(version:number, action:string, target:string, 
     source.questions=source.questions.filter(q=>q.id!==target);
   } else {
     if (action!=='add' && !(action==='save' && source)) redirect('/fragekatalog?fehler=katalog');
-    const label=field(form,'label');
-    const type=field(form,'type');
-    const options=type==='choice' ? form.getAll('option').map(value=>String(value).trim()) : undefined;
-    if (!category || !label || !['text','choice'].includes(type) || (options && (options.length<2 || options.includes('') || new Set(options).size!==options.length))) redirect('/fragekatalog?fehler=katalog');
-    const question={id:randomUUID(),label,options};
+    const question=readQuestionDefinition(form,randomUUID());
+    if (!category || !question) redirect('/fragekatalog?fehler=katalog');
     const destination=catalog.find(c=>c.title===category);
     if (source && source===destination) source.questions=source.questions.map(q=>q.id===target ? question : q);
     else {
@@ -127,5 +154,6 @@ export async function submit(token: string, form: FormData) {
   const answers = readAnswers(form,getCatalog(Number(person.catalog)));
   if (!answers) return false;
   db().prepare('UPDATE participants SET answers=? WHERE token=? AND answers IS NULL').run(JSON.stringify(answers),token);
+  revalidatePath('/antworten');
   return true;
 }

@@ -1,38 +1,25 @@
 import { requireAdmin } from '../actions';
 import { db } from '../db';
+import Link from 'next/link';
+import { listEvaluationGroups, resolveEvaluationGroup } from '../group-data';
+import { getGroupEvaluation } from '../evaluation';
+import Results from '../results';
+import EvaluationGroupPicker from './group-picker';
 
-
-import { currentVersion, getCatalog } from '../catalog';
-import Results, { type Distribution } from '../results';
-type Person = {first:string;last:string;email:string;token:string;answers:string|null;catalog:number};
-export default async function Answers() {
+export default async function Answers({searchParams}:PageProps<'/antworten'>) {
   await requireAdmin();
+  const {gruppe}=await searchParams;
+  const groups=listEvaluationGroups(db());
+  const selected=resolveEvaluationGroup(groups,gruppe);
+  const heading=<div className="bar evaluation-heading"><h1>Umfrageauswertung</h1>
+    {groups.length>0 && <EvaluationGroupPicker groups={groups} selected={selected?.key ?? ''}/>}</div>;
 
-  const people=db().prepare('SELECT * FROM participants ORDER BY rowid DESC').all() as Person[];
-  const completed=people.filter(p=>p.answers);
-  const latest=currentVersion();
-  const versions=[...new Set([latest,...completed.map(p=>p.catalog)])].sort((a,b)=>b-a);
-  const catalogs=new Map(versions.map(id=>[id,getCatalog(id)]));
-  const rows=new Map(completed.map(p=>[p.token,JSON.parse(p.answers!) as Record<string,string|number>]));
-  const seen=new Set<string>();
-  const grouped=new Map<string,Distribution[]>();
-  for (const [version,catalog] of catalogs) {
-    for (const category of catalog) {
-      for (const question of category.questions) {
-        if (!question.options || seen.has(question.id)) continue;
-        seen.add(question.id);
-        const values=[...rows.values()].map(row=>row[question.id]).filter(value=>value!=null).map(String);
-        if (!values.length) continue;
-        const title=category.title;
-        const questions=grouped.get(title) ?? [];
-        questions.push({label:question.label, historical:version!==latest, options:question.options.map(label=>({label,count:values.filter(value=>value===label).length}))});
-        grouped.set(title,questions);
-      }
-    }
-  }
-  const groups=[...grouped].map(([title,questions])=>({title,questions}));
-  return <><h1>Umfrageauswertung</h1>
-    <section><Results groups={groups} completed={completed.length} total={people.length}/></section>
+  if (!groups.length) return <>{heading}<section><p>Noch keine Gruppen oder Teilnehmenden vorhanden.</p><Link href="/gruppen">Gruppen verwalten</Link></section></>;
+  if (!selected) return <>{heading}<section><p role="alert">Diese Gruppe ist nicht mehr verfügbar. Bitte wähle eine andere Gruppe.</p></section></>;
+
+  const {total,completed,categories,catalogs,rows}=getGroupEvaluation(selected.id);
+  return <>{heading}
+    <section><Results groupName={selected.name} categories={categories} completed={completed.length} total={total}/></section>
     <section><h2>Einzelne Antworten</h2>{!completed.length && <p>Noch keine ausgefüllten Fragebögen.</p>}
       {completed.map(p=><details className="result-disclosure" key={p.token}><summary>{p.first} {p.last} · {p.email}</summary>
         {catalogs.get(p.catalog)!.map(c=><div key={c.title}><h3>{c.title}</h3><dl>

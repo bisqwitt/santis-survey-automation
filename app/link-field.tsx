@@ -28,27 +28,19 @@ export default function LinkField({token}:{token:string}) {
   useEffect(() => {
     if (manualLink) dialog.current?.showModal();
   }, [manualLink]);
-  const generation = useRef(0);
+  const copyState = useRef({generation: 0, feedbackTimer: null as number | null});
   useEffect(() => {
-    const row = container.current?.closest('.participant-row');
-    if (!row) return;
-    function reset() {
-      generation.current++;
-      setCopied(false);
-    }
-    function onFocusOut(event: Event) {
-      const next = (event as FocusEvent).relatedTarget;
-      if (!(next instanceof Node && row?.contains(next)) && !row?.matches(':hover')) reset();
-    }
-    row.addEventListener('pointerleave', reset);
-    row.addEventListener('focusout', onFocusOut);
+    const state = copyState.current;
     return () => {
-      row.removeEventListener('pointerleave', reset);
-      row.removeEventListener('focusout', onFocusOut);
+      state.generation++;
+      if (state.feedbackTimer !== null) window.clearTimeout(state.feedbackTimer);
     };
   }, []);
   async function copy() {
-    const attempt = ++generation.current;
+    const state = copyState.current;
+    const attempt = ++state.generation;
+    if (state.feedbackTimer !== null) window.clearTimeout(state.feedbackTimer);
+    setCopied(false);
     const url=new URL('/umfrage/'+token,window.location.origin).href;
     let success = false;
     if (navigator.clipboard?.writeText) {
@@ -59,13 +51,20 @@ export default function LinkField({token}:{token:string}) {
         // Try copying a selection if clipboard access was denied.
       }
     }
-    if (attempt !== generation.current) return;
+    if (attempt !== state.generation) return;
     if (!success && container.current) success = copySelection(url, container.current);
     setCopied(success);
     setManualLink(success ? '' : url);
+    if (success) state.feedbackTimer = window.setTimeout(() => setCopied(false), 1800);
   }
   return <div className="copy-invitation" ref={container}>
-    <button className="secondary" type="button" onClick={copy} aria-live="polite">{copied?'Link kopiert':'Link kopieren'}</button>
+    <button className={'copy-link-button'+(copied?' is-copied':'')} type="button" onClick={copy}
+      aria-label="Link kopieren" title={copied?'Link kopiert':'Link kopieren'}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        {copied ? <path d="m5 12 4 4L19 6"/> : <><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.72"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.72"/></>}
+      </svg>
+    </button>
+    <span className="copy-link-message" role="status">{copied?'Link kopiert':''}</span>
     {manualLink && <dialog ref={dialog} className="manual-copy-dialog" aria-label="Umfragelink kopieren"
       onClose={() => setManualLink('')}>
       <h2>Umfragelink kopieren</h2>

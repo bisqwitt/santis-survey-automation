@@ -1,4 +1,4 @@
-type Question = { id: string; label: string; options?: string[] };
+type Question = { id: string; label: string; options?: string[]; optional?: boolean };
 export const textLimit = 250;
 const quality = ["Sehr gut", "Gut", "Mittelmässig", "Weniger gut", "Gar nicht gut"];
 const frequency = ["Immer", "Meistens", "Teilweise", "Selten", "Nie"];
@@ -34,6 +34,23 @@ export const categories: { title: string; questions: Question[] }[] = [
   ] },
 ];
 
+export function readQuestionDefinition(form: FormData, id: string): Question | null {
+  const rawLabel = form.get('label');
+  const type = form.get('type');
+  if (typeof rawLabel !== 'string' || !rawLabel.trim() || (type !== 'choice' && type !== 'text')) return null;
+
+  const label = rawLabel.trim();
+  if (type === 'text') {
+    return {id, label, ...(form.get('optional') === 'on' ? {optional: true} : {})};
+  }
+
+  const rawOptions = form.getAll('option');
+  if (rawOptions.some(value => typeof value !== 'string')) return null;
+  const options = rawOptions.map(value => String(value).trim());
+  if (options.length < 2 || options.includes('') || new Set(options).size !== options.length) return null;
+  return {id, label, options};
+}
+
 export function readAnswers(form: FormData, catalog: typeof categories) {
   const answers: Record<string, string> = {};
   for (const category of catalog) {
@@ -41,7 +58,11 @@ export function readAnswers(form: FormData, catalog: typeof categories) {
       const raw = form.get(question.id);
       if (raw !== null && typeof raw !== "string") return null;
       const value = (raw ?? "").replace(/\r\n/g, "\n");
-      if (question.options ? !question.options.includes(value) : !value.trim() || value.length > textLimit) return null;
+      if (question.options) {
+        if (!question.options.includes(value)) return null;
+      } else if (value.length > textLimit || (!question.optional && !value.trim())) {
+        return null;
+      }
       answers[question.id] = value.trim();
     }
   }

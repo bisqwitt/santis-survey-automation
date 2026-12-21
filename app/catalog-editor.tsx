@@ -10,21 +10,30 @@ function QuestionForm({catalog,category,question,version,close}:{
 }) {
   const [group,setGroup]=useState(category);
   const [choice,setChoice]=useState(!question || !!question.options);
+  const [optional,setOptional]=useState(question?.optional === true);
   const [rows,setRows]=useState((question?.options ?? ['','']).map((text,id)=>({text,id})));
   const nextId=useRef(rows.length);
   return <form className="question-form" action={editCatalog.bind(null,version,question?'save':'add',question?.id ?? '')}>
     <label>Kategorie<select name={group?'category':undefined} value={group} onChange={e=>setGroup(e.target.value)}>
       {catalog.map(c=><option key={c.title}>{c.title}</option>)}<option value="">Neue Kategorie erstellen …</option></select></label>
     {!group && <label>Name der neuen Kategorie<input name="category" required/></label>}
-    <label>Fragetext<input required name="label" defaultValue={question?.label}/></label>
-    <fieldset><legend>Antworttyp</legend><div className="scale">{[['choice','Auswahl'],['text','Freitext']].map(([value,label])=>
+    <label>Fragetext<textarea required name="label" rows={3} defaultValue={question?.label}/></label>
+    <fieldset className="question-type"><legend>Antworttyp</legend><div className="question-type-options">{[['choice','Auswahl'],['text','Freitext']].map(([value,label])=>
       <label key={value}><input type="radio" name="type" value={value} checked={choice===(value==='choice')} onChange={()=>setChoice(value==='choice')}/>{label}</label>)}</div></fieldset>
-    {choice && <fieldset><legend>Antwortoptionen</legend>
-      {rows.map((row,i)=><div className="option-row" key={row.id}><label>Option {i+1}<input required name="option" value={row.text}
+    {choice && <fieldset className="question-options"><legend>Antwortoptionen</legend>
+      <p className="option-help">Formuliere die Antworttexte individuell. Mindestens zwei unterschiedliche Optionen sind erforderlich.</p>
+      {rows.map((row,i)=><div className="option-row" key={row.id}><label>Antwort {i+1}<input required name="option" value={row.text} placeholder="Antworttext eingeben"
         onChange={e=>setRows(rows.map(r=>r.id===row.id?{...r,text:e.target.value}:r))}/></label>
         {rows.length>2 && <CatalogIconButton icon="remove" label={'Option '+(i+1)+' entfernen'} onClick={()=>setRows(rows.filter(r=>r.id!==row.id))}/>}</div>)}
       <button className="secondary" type="button" onClick={()=>setRows([...rows,{id:nextId.current++,text:''}])}>+ Antwortoption</button></fieldset>}
-    <button>{question?'Änderungen speichern':'Frage hinzufügen'}</button> <button type="button" className="secondary" onClick={close}>Abbrechen</button>
+    {!choice && <label className="optional-question">
+      <span>Optionale Antwort<small>Teilnehmende können diese Frage überspringen.</small></span>
+      <input type="checkbox" role="switch" name="optional" checked={optional} onChange={e=>setOptional(e.target.checked)}/>
+    </label>}
+    <div className="question-form-actions">
+      <button type="button" className="secondary" onClick={close}>Abbrechen</button>
+      <button>{question?'Änderungen speichern':'Frage hinzufügen'}</button>
+    </div>
   </form>;
 }
 
@@ -65,13 +74,13 @@ export default function CatalogEditor({catalog,version,initialCategory}:{catalog
       <CatalogIconButton icon="edit" label={'Kategorie umbenennen: '+group.title} onClick={()=>setActive({kind:'rename'})}/>
       </div>
     </div>
-    {group.questions.map(q=><div className="question-item bar" key={q.id}><span>{q.label}</span>
+    {group.questions.map(q=><div className="question-item bar" key={q.id}><span>{q.label}{!q.options && q.optional && <> <small>(optional)</small></>}</span>
       <div className="edit-controls">
         <CatalogIconButton icon="edit" label={'Frage bearbeiten: '+q.label} onClick={()=>setActive({kind:'edit',question:q})}/>
         <CatalogIconButton icon="remove" label={'Frage ausblenden: '+q.label} onClick={()=>setActive({kind:'hide',question:q})}/>
       </div></div>)}
     </div></div>
-    <dialog ref={dialog} className="delete-dialog catalog-dialog" aria-labelledby="catalog-dialog-title"
+    <dialog ref={dialog} className={'delete-dialog catalog-dialog'+(active?.kind==='new' || active?.kind==='edit' ? ' question-dialog' : '')} aria-labelledby="catalog-dialog-title"
       onClose={()=>setActive(null)} onSubmit={close}>
       {active && <><h2 id="catalog-dialog-title">{{new:'Neue Frage',edit:'Frage bearbeiten',rename:'Kategorie umbenennen',hide:'Frage ausblenden?'}[active.kind]}</h2>
         {(active.kind==='new' || active.kind==='edit') && <QuestionForm catalog={catalog} category={group.title}

@@ -20,7 +20,7 @@ export default function Selection({people,children}:{people:{token:string;name:s
       <strong>{active.length} ausgewählte Teilnehmende samt Umfragen und Antworten endgültig löschen?</strong>
       <p>{active.map(p=>p.name).join(', ')}</p>{active.map(p=><input key={p.token} type="hidden" name="token" value={p.token}/>)}
       <button name="confirm" value="yes">Endgültig löschen</button> <button className="secondary" type="button" onClick={()=>setConfirm(false)}>Abbrechen</button></form>}
-    <div className="list-head" aria-hidden="true"><span>Name</span><span>E-Mail</span><span>Umfragestatus</span></div>
+    <div className="list-head" aria-hidden="true"><span>Name</span><span>E-Mail</span><span>Gruppe</span><div className="list-status-head"><span>Umfragestatus</span><span>Link</span></div></div>
     {people.map((p,i)=><div className="participant-row" key={p.token}>{selecting && <input type="checkbox" aria-label={p.name+' auswählen'} checked={selected.includes(p.token)}
       onChange={e=>update(e.target.checked?[...selected,p.token]:selected.filter(t=>t!==p.token))}/>}{children[i]}</div>)}</div>;
 }

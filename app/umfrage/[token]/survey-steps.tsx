@@ -25,7 +25,7 @@ export default function SurveySteps({ children, submitAction }: {
     );
     for (const field of fields) {
       if (field instanceof HTMLTextAreaElement) {
-        field.setCustomValidity(field.value.trim() ? '' : 'Bitte gib eine Antwort ein.');
+        field.setCustomValidity(!field.required || field.value.trim() ? '' : 'Bitte gib eine Antwort ein.');
       }
       if (!field.reportValidity()) {
         return false;
@@ -43,7 +43,7 @@ export default function SurveySteps({ children, submitAction }: {
     setStatus('sending');
     try {
       if (await submitAction(data)) return setStatus('saved');
-      setError('Bitte prüfe, ob du alle Fragen vollständig beantwortet hast.');
+      setError('Bitte prüfe, ob du alle Pflichtfragen vollständig beantwortet und die Zeichenbegrenzung eingehalten hast.');
     } catch {
       setError('Die Abgabe konnte nicht bestätigt werden. Bitte versuche es erneut.');
     }
