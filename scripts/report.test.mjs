@@ -168,8 +168,9 @@ test('very long question headings and group names do not block the chart grid', 
 });
 
 test('filenames include the selected group and Swiss-local date, with unsafe characters removed', () => {
-  assert.equal(reportFilename('HMS 2A', date), 'Umfrageauswertung_HMS 2A_2026-12-18.pdf');
-  assert.equal(reportFilename('Klasse/A: 2?', date), 'Umfrageauswertung_Klasse-A- 2-_2026-12-18.pdf');
+  assert.equal(reportFilename('HMS 2A', date), 'Umfrageauswertung_HMS 2A_18_12_2026.pdf');
+  assert.equal(reportFilename('Klasse/A: 2?', date), 'Umfrageauswertung_Klasse-A- 2-_18_12_2026.pdf');
+  assert.equal(reportFilename('HMS 2A', new Date('2026-02-03T12:00:00Z')), 'Umfrageauswertung_HMS 2A_03_02_2026.pdf');
   assert.deepEqual(wrapText('abc\n\ndef', 100, {size: 10}, measure), ['abc', '', 'def']);
 });
 

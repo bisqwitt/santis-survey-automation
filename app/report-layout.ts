@@ -73,7 +73,10 @@ export function wrapText(value: string, maxWidth: number, font: Font, measure: M
 export function reportFilename(groupName: string, date = new Date()): string {
   const safe = Array.from(groupName.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
     .trim().replace(/[. ]+$/g, '')).slice(0, 100).join('') || 'Gruppe';
-  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich', dateStyle: 'short' }).format(date);
+  const parts = new Intl.DateTimeFormat('de-CH', {
+    timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric',
+  }).formatToParts(date);
+  const day = ['day', 'month', 'year'].map(type => parts.find(part => part.type === type)!.value).join('_');
   return `Umfrageauswertung_${safe}_${day}.pdf`;
 }
 
